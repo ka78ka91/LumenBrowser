@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lumen Feature Test</title>
+<style>
+  body { font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif; background: #fafbfc; color: #222; padding: 30px; }
+  h1 { font-size: 24px; }
+  p { font-size: 15px; line-height: 1.8; max-width: 780px; }
+  .card { background: #fff; border: 1px solid #e2e5ea; border-radius: 12px; padding: 18px; margin: 18px 0; max-width: 780px; }
+  input { display: block; width: 260px; padding: 9px 11px; margin: 8px 0; font-size: 14px; border: 1px solid #ccd; border-radius: 6px; }
+  button { padding: 8px 14px; font-size: 14px; border-radius: 6px; border: 1px solid #88a; background: #eef3ff; cursor: pointer; }
+  #log { font-family: Consolas, monospace; font-size: 12px; color: #555; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+  <h1>Welcome to the Lumen feature test page</h1>
+  <p>This paragraph contains English text that should be translated into Chinese when the translation command is used. It is long enough to be split into a couple of chunks for the translation service. Another sentence follows here to provide more material for testing.</p>
+
+  <div class="card">
+    <h3>Sign in</h3>
+    <form id="login">
+      <input name="username" id="username" type="text" placeholder="username">
+      <input name="password" id="password" type="password" placeholder="password">
+      <button type="submit">Sign in</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>Gesture simulation</h3>
+    <button onclick="simulate()">Simulate right-drag down-right</button>
+    <div id="log">waiting...</div>
+  </div>
+
+<script>
+  document.getElementById('login').addEventListener('submit', function (e) {
+    e.preventDefault();
+    document.getElementById('log').textContent = 'form submitted';
+  });
+
+  function fire(type, x, y) {
+    window.dispatchEvent(new MouseEvent(type, {
+      bubbles: true, cancelable: true, button: 2, buttons: 2,
+      clientX: x, clientY: y, view: window
+    }));
+  }
+  function simulate() {
+    fire('mousedown', 300, 300);
+    for (var i = 1; i <= 12; i++) fire('mousemove', 300 + i * 8, 300 + i * 8);
+    fire('mouseup', 396, 396);
+  }
+  if (location.search.indexOf('gesture=1') >= 0) {
+    setTimeout(simulate, 2500);
+  }
+</script>
+</body>
+</html>

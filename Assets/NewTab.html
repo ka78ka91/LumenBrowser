@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>新标签页</title>
+<style>
+  :root {
+    --bg: #fbfbfc;
+    --bg2: #f2f4f8;
+    --fg: #16181c;
+    --fg-dim: #6b7280;
+    --card: #ffffff;
+    --card-border: rgba(15, 20, 30, .07);
+    --field: #ffffff;
+    --field-border: rgba(15, 20, 30, .10);
+    --field-shadow: 0 6px 24px rgba(20, 30, 60, .07);
+    --accent: #2f7bf6;
+    --hover: rgba(15, 20, 30, .05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181b;
+      --bg2: #0f1113;
+      --fg: #eceef1;
+      --fg-dim: #9198a1;
+      --card: #202327;
+      --card-border: rgba(255, 255, 255, .07);
+      --field: #22252a;
+      --field-border: rgba(255, 255, 255, .10);
+      --field-shadow: 0 8px 28px rgba(0, 0, 0, .45);
+      --accent: #5b9cff;
+      --hover: rgba(255, 255, 255, .07);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    color: var(--fg);
+    background:
+      radial-gradient(1100px 620px at 50% -12%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%),
+      linear-gradient(180deg, var(--bg) 0%, var(--bg2) 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    user-select: none;
+    overflow: hidden;
+  }
+  .wrap {
+    width: min(760px, 88vw);
+    margin-top: max(9vh, 56px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .clock {
+    text-align: center;
+    margin-bottom: 34px;
+  }
+  .clock .time {
+    font-size: 66px;
+    font-weight: 250;
+    letter-spacing: -2px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .clock .date {
+    margin-top: 12px;
+    font-size: 13.5px;
+    color: var(--fg-dim);
+    letter-spacing: .3px;
+  }
+  form {
+    width: 100%;
+    position: relative;
+    margin-bottom: 34px;
+  }
+  .search {
+    width: 100%;
+    height: 56px;
+    padding: 0 118px 0 52px;
+    font-size: 15.5px;
+    color: var(--fg);
+    background: var(--field);
+    border: 1px solid var(--field-border);
+    border-radius: 28px;
+    outline: none;
+    box-shadow: var(--field-shadow);
+    transition: border-color .15s ease, box-shadow .15s ease;
+    font-family: inherit;
+  }
+  .search::placeholder { color: var(--fg-dim); }
+  .search:focus {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: var(--field-shadow), 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .icon {
+    position: absolute;
+    left: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 19px;
+    height: 19px;
+    opacity: .5;
+    pointer-events: none;
+  }
+  .hint {
+    position: absolute;
+    right: 18px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 11.5px;
+    color: var(--fg-dim);
+    border: 1px solid var(--field-border);
+    border-radius: 7px;
+    padding: 3px 7px;
+    pointer-events: none;
+    opacity: .8;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+    gap: 10px;
+    width: 100%;
+  }
+  a.site {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 16px 6px 13px;
+    border-radius: 14px;
+    text-decoration: none;
+    color: var(--fg);
+    border: 1px solid transparent;
+    transition: background .14s ease, border-color .14s ease, transform .14s ease;
+  }
+  a.site:hover {
+    background: var(--hover);
+    border-color: var(--card-border);
+    transform: translateY(-1px);
+  }
+  .logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: -.3px;
+  }
+  .name {
+    font-size: 12px;
+    color: var(--fg-dim);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  footer {
+    margin-top: auto;
+    padding: 18px 0 20px;
+    font-size: 11.5px;
+    color: var(--fg-dim);
+    opacity: .75;
+  }
+  kbd {
+    font-family: inherit;
+    border: 1px solid var(--field-border);
+    border-radius: 5px;
+    padding: 1px 5px;
+    font-size: 10.5px;
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="clock">
+      <div class="time" id="time">--:--</div>
+      <div class="date" id="date"></div>
+    </div>
+
+    <form id="f" autocomplete="off">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.6-3.6"></path></svg>
+      <input class="search" id="q" placeholder="搜索网页，或输入网址" spellcheck="false" autofocus>
+      <span class="hint">Enter</span>
+    </form>
+
+    <div class="grid" id="sites"></div>
+  </div>
+
+  <footer>Lumen · <kbd>Ctrl</kbd> + <kbd>T</kbd> 新标签页 · <kbd>Ctrl</kbd> + <kbd>L</kbd> 地址栏</footer>
+
+<script>
+  const sites = [
+    { name: 'GitHub',   url: 'https://github.com',        mono: 'G',  color: '#24292f' },
+    { name: '哔哩哔哩', url: 'https://www.bilibili.com',  mono: 'B',  color: '#fb7299' },
+    { name: 'YouTube',  url: 'https://www.youtube.com',   mono: 'Y',  color: '#ff0033' },
+    { name: '知乎',     url: 'https://www.zhihu.com',     mono: '知', color: '#1772f6' },
+    { name: '微博',     url: 'https://weibo.com',         mono: '微', color: '#e6162d' },
+    { name: '淘宝',     url: 'https://www.taobao.com',    mono: '淘', color: '#ff5000' },
+    { name: '豆瓣',     url: 'https://www.douban.com',    mono: '豆', color: '#2e963d' },
+    { name: 'MDN',      url: 'https://developer.mozilla.org', mono: 'M', color: '#1b1b1f' }
+  ];
+
+  const host = document.getElementById('sites');
+  sites.forEach(s => {
+    const a = document.createElement('a');
+    a.className = 'site';
+    a.href = '#';
+    a.innerHTML = `<div class="logo" style="background:${s.color}">${s.mono}</div>
+                   <div class="name">${s.name}</div>`;
+    a.addEventListener('click', ev => {
+      ev.preventDefault();
+      window.chrome.webview.postMessage('nav|' + s.url);
+    });
+    host.appendChild(a);
+  });
+
+  const input = document.getElementById('q');
+  document.getElementById('f').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const v = input.value.trim();
+    if (!v) return;
+    const looksLikeUrl = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(v) ||
+      (!v.includes(' ') && /\.[a-zA-Z]{2,}(\/|$)/.test(v));
+    window.chrome.webview.postMessage((looksLikeUrl ? 'nav|' : 'search|') + v);
+  });
+
+  // Esc 清空输入
+  input.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') { input.value = ''; ev.stopPropagation(); }
+  });
+
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function tick() {
+    const d = new Date();
+    document.getElementById('time').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    const week = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'][d.getDay()];
+    document.getElementById('date').textContent =
+      `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日  ${week}`;
+  }
+  tick();
+  setInterval(tick, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,331 @@
+﻿<Window x:Class="LumenBrowser.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Lumen"
+        Height="800" Width="1280" MinHeight="420" MinWidth="600"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="CanResize"
+        Background="{DynamicResource ChromeBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="{StaticResource UiFont}" FontSize="13"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="44" ResizeBorderThickness="6"
+                      GlassFrameThickness="0" CornerRadius="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Border x:Name="RootBorder" BorderThickness="1"
+            BorderBrush="{DynamicResource WindowBorderBrush}"
+            Background="{DynamicResource ChromeBackgroundBrush}">
+        <Grid>
+          <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition x:Name="TitleBarRow" Height="44" />
+                <RowDefinition x:Name="ToolbarRow" Height="40" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- ================= 标题栏 + 标签页 ================= -->
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="NewTabButton" Style="{StaticResource IconButton}"
+                        Content="&#xE710;" Width="30" Height="30" Margin="10,0,4,0"
+                        FontSize="13" ToolTip="新建标签页  Ctrl+T"
+                        WindowChrome.IsHitTestVisibleInChrome="True"
+                        Click="NewTab_Click" />
+
+                <ListBox x:Name="TabStrip" Grid.Column="1"
+                         Background="Transparent" BorderThickness="0" Padding="0"
+                         ItemContainerStyle="{StaticResource TabItemStyle}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Hidden"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         WindowChrome.IsHitTestVisibleInChrome="True"
+                         SelectionChanged="TabStrip_SelectionChanged"
+                         PreviewMouseWheel="TabStrip_PreviewMouseWheel"
+                         PreviewMouseDown="TabStrip_PreviewMouseDown">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Image Source="{Binding Favicon}" Width="16" Height="16"
+                                       Margin="0,0,8,0" VerticalAlignment="Center"
+                                       RenderOptions.BitmapScalingMode="HighQuality" />
+                                <TextBlock Grid.Column="1" Text="{Binding Title}"
+                                           FontSize="12.5" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <Button Grid.Column="2" Style="{StaticResource TabCloseButton}"
+                                        Content="&#xE711;" Margin="6,0,0,0"
+                                        ToolTip="关闭标签页" Click="CloseTab_Click" />
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal"
+                            Margin="6,6,8,6"
+                            WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button Style="{StaticResource WindowButton}" Content="&#xE921;"
+                            Click="Minimize_Click" ToolTip="最小化" />
+                    <Button x:Name="MaxButton" Style="{StaticResource WindowButton}"
+                            Content="&#xE922;" Click="Maximize_Click" ToolTip="最大化" />
+                    <Button Style="{StaticResource CloseWindowButton}" Content="&#xE8BB;"
+                            FontSize="9" Click="CloseWindow_Click" ToolTip="关闭" />
+                </StackPanel>
+            </Grid>
+
+            <!-- ================= 工具条 ================= -->
+            <Grid Grid.Row="1" Margin="10,0,10,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                    <Button x:Name="BackButton" Style="{StaticResource IconButton}"
+                            Content="&#xE72B;" Click="Back_Click" ToolTip="后退  Alt+←" />
+                    <Button x:Name="ForwardButton" Style="{StaticResource IconButton}"
+                            Content="&#xE72A;" Click="Forward_Click" ToolTip="前进  Alt+→" />
+                    <Button x:Name="ReloadButton" Style="{StaticResource IconButton}"
+                            Content="&#xE72C;" Click="Reload_Click" ToolTip="刷新  F5" />
+                    <Button x:Name="HomeButton" Style="{StaticResource IconButton}"
+                            Content="&#xE80F;" Click="Home_Click" ToolTip="主页" />
+                </StackPanel>
+
+                <Border x:Name="AddressShell" Grid.Column="1" Height="34" CornerRadius="9"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource AddressBarBrush}"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource AddressBarBorderBrush}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock x:Name="SecurityIcon" Grid.Column="0" Text="&#xE774;"
+                                   FontFamily="{StaticResource IconFont}" FontSize="12"
+                                   Margin="11,0,7,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                        <Grid Grid.Column="1">
+                            <TextBlock x:Name="AddressPlaceholder" Text="搜索或输入网址"
+                                       VerticalAlignment="Center" Margin="1,0,0,0"
+                                       Foreground="{DynamicResource TextTertiaryBrush}"
+                                       IsHitTestVisible="False" Visibility="Collapsed" />
+                            <TextBox x:Name="AddressBox" Style="{StaticResource AddressBox}"
+                                     SpellCheck.IsEnabled="False"
+                                     KeyDown="AddressBox_KeyDown"
+                                     GotKeyboardFocus="AddressBox_GotKeyboardFocus"
+                                     LostKeyboardFocus="AddressBox_LostKeyboardFocus"
+                                     PreviewMouseLeftButtonDown="AddressBox_PreviewMouseLeftButtonDown" />
+                        </Grid>
+
+                        <Button x:Name="StarButton" Grid.Column="2" Style="{StaticResource IconButton}"
+                                Content="&#xE734;" Width="27" Height="27" Margin="0,0,3,0"
+                                FontSize="12" Click="Star_Click" ToolTip="收藏此页  Ctrl+D" />
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal"
+                            VerticalAlignment="Center" Margin="4,0,0,0">
+                    <Button x:Name="TranslateButton" Style="{StaticResource IconButton}"
+                            Content="译" FontFamily="{StaticResource UiFont}" FontSize="13"
+                            Click="Translate_Click" ToolTip="翻译此页" />
+                    <Button x:Name="PasswordsButton" Style="{StaticResource IconButton}"
+                            Content="&#xE72E;" FontSize="13" Click="Passwords_Click"
+                            ToolTip="密码管理" />
+                    <Button x:Name="DownloadsButton" Style="{StaticResource IconButton}"
+                            Content="&#xE896;" FontSize="14" Click="Downloads_Click"
+                            ToolTip="下载内容" />
+                    <Button x:Name="MenuButton" Style="{StaticResource IconButton}"
+                            Content="&#xE712;" FontSize="15" Click="Menu_Click"
+                            ToolTip="设置及其他" />
+                </StackPanel>
+            </Grid>
+
+            <!-- 加载进度条 -->
+            <Grid Grid.Row="1" VerticalAlignment="Bottom" Margin="12,0,12,0" Height="2"
+                  ClipToBounds="True" IsHitTestVisible="False">
+                <Border x:Name="ProgressFill" Background="{DynamicResource AccentBrush}"
+                        CornerRadius="1" Opacity="0"
+                        RenderTransformOrigin="0,0.5">
+                    <Border.RenderTransform>
+                        <ScaleTransform x:Name="ProgressScale" ScaleX="0" />
+                    </Border.RenderTransform>
+                </Border>
+            </Grid>
+
+            <!-- ================= 书签栏 ================= -->
+            <Border x:Name="BookmarkBar" Grid.Row="2" Height="34" Visibility="Collapsed">
+                <ScrollViewer HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollBarVisibility="Disabled">
+                    <StackPanel Orientation="Horizontal" Margin="12,0,12,0"
+                                VerticalAlignment="Center">
+                        <ItemsControl x:Name="BookmarkList">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource BookmarkButton}"
+                                            ToolTip="{Binding Url}" Tag="{Binding Url}"
+                                            Click="Bookmark_Click"
+                                            MouseRightButtonUp="Bookmark_RightClick">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE774;"
+                                                       FontFamily="{StaticResource IconFont}"
+                                                       FontSize="11" Margin="0,0,6,0"
+                                                       VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource IconMutedBrush}" />
+                                            <TextBlock Text="{Binding Name}" FontSize="12"
+                                                       VerticalAlignment="Center" MaxWidth="150"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Style="{StaticResource BookmarkButton}"
+                                Height="24" Click="Star_Click" ToolTip="添加当前页面到书签栏">
+                            <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}"
+                                       FontSize="11" Foreground="{DynamicResource IconMutedBrush}" />
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- ================= 查找条 ================= -->
+            <Border x:Name="FindBar" Grid.Row="3" Height="40" Visibility="Collapsed"
+                    Background="{DynamicResource DownloadBarBrush}"
+                    BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource SeparatorBrush}">
+                <Grid Margin="12,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="260" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}"
+                               FontSize="13" VerticalAlignment="Center"
+                               Margin="2,0,8,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBox x:Name="FindBox" Grid.Column="1" Style="{StaticResource AddressBox}"
+                             Height="26" FontSize="13"
+                             KeyDown="FindBox_KeyDown" TextChanged="FindBox_TextChanged" />
+                    <TextBlock x:Name="FindStatus" Grid.Column="2" Margin="10,0,6,0"
+                               VerticalAlignment="Center" FontSize="11.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource IconButton}" Content="&#xE70E;"
+                                Width="28" Height="28" FontSize="11"
+                                Click="FindPrev_Click" ToolTip="上一个  Shift+Enter" />
+                        <Button Style="{StaticResource IconButton}" Content="&#xE70D;"
+                                Width="28" Height="28" FontSize="11"
+                                Click="FindNext_Click" ToolTip="下一个  Enter" />
+                        <Button Style="{StaticResource IconButton}" Content="&#xE711;"
+                                Width="28" Height="28" FontSize="11"
+                                Click="FindClose_Click" ToolTip="关闭" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ================= 内容区 ================= -->
+            <Grid x:Name="BrowserHost" Grid.Row="4"
+                  Background="{DynamicResource ContentBackgroundBrush}"
+                  ClipToBounds="True" />
+
+            <!-- ================= 下载条 ================= -->
+            <Border x:Name="DownloadBar" Grid.Row="5" Height="52" Visibility="Collapsed"
+                    Background="{DynamicResource DownloadBarBrush}"
+                    BorderThickness="0,1,0,0"
+                    BorderBrush="{DynamicResource SeparatorBrush}">
+                <Grid Margin="14,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}"
+                               FontSize="17" VerticalAlignment="Center" Margin="0,0,12,0"
+                               Foreground="{DynamicResource AccentBrush}" />
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="DownloadName" Text="下载" FontSize="12.5"
+                                   TextTrimming="CharacterEllipsis" />
+                        <ProgressBar x:Name="DownloadProgress" Style="{StaticResource ThinProgress}"
+                                     Maximum="100" Value="0" Margin="0,6,60,0" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="DownloadState" Grid.Column="2" VerticalAlignment="Center"
+                               FontSize="11.5" Margin="0,0,10,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+
+                    <Button Grid.Column="3" Style="{StaticResource IconButton}"
+                            Content="&#xE711;" Width="28" Height="28" FontSize="11"
+                            Click="DownloadClose_Click" ToolTip="隐藏" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 通用浮动提示：翻译结果、保存密码询问、手势说明 -->
+        <Popup x:Name="ToastPopup" PlacementTarget="{Binding ElementName=RootBorder}"
+               Placement="Relative" StaysOpen="True" AllowsTransparency="True"
+               PopupAnimation="Fade">
+            <Border Background="{DynamicResource MenuBackgroundBrush}"
+                    BorderBrush="{DynamicResource SeparatorBrush}" BorderThickness="1"
+                    CornerRadius="10" Padding="12,10" Margin="0,0,16,10">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="3" Direction="270"
+                                      Opacity="0.25" Color="Black" />
+                </Border.Effect>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="ToastIcon" Text="&#xE946;"
+                               FontFamily="{StaticResource IconFont}" FontSize="14"
+                               Margin="0,0,10,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource AccentBrush}" />
+                    <TextBlock x:Name="ToastText" FontSize="12.5" MaxWidth="400"
+                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <Button x:Name="ToastAction" Click="ToastAction_Click"
+                            FontFamily="{StaticResource UiFont}" FontSize="12"
+                            Height="28" MinWidth="56" Padding="10,0" Margin="14,0,4,0"
+                            Visibility="Collapsed" Background="{DynamicResource AccentBrush}"
+                            Foreground="White" BorderThickness="0" Cursor="Hand" />
+                    <Button x:Name="ToastClose" Content="&#xE711;" Click="ToastClose_Click"
+                            Style="{StaticResource IconButton}" FontSize="10"
+                            Width="26" Height="26" Margin="4,0,0,0" />
+                </StackPanel>
+            </Border>
+        </Popup>
+        </Grid>
+    </Border>
+</Window>
