@@ -32,7 +32,8 @@
             </Grid.RowDefinitions>
 
             <!-- ================= 标题栏 + 标签页 ================= -->
-            <Grid Grid.Row="0">
+            <Grid Grid.Row="0" x:Name="TitleBar"
+                  PreviewMouseLeftButtonDown="TitleBar_PreviewMouseLeftButtonDown">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />

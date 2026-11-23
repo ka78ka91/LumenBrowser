@@ -1023,6 +1023,54 @@ public partial class MainWindow : Window
     // 窗口按钮
     // =====================================================================
 
+    /// <summary>
+    /// 标题栏拖动：标签栏是可交互客户区，原生 WindowChrome 命中测试不生效，
+    /// 这里在空白区域显式接管拖动；双击切换最大化。
+    /// </summary>
+    private void TitleBar_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left) return;
+
+        var source = e.OriginalSource as DependencyObject;
+        if (FindAncestor<Button>(source) != null ||
+            FindAncestor<ListBoxItem>(source) != null ||
+            FindAncestor<TextBox>(source) != null)
+        {
+            return; // 控件自身要响应点击，不抢拖动
+        }
+
+        if (e.ClickCount == 2)
+        {
+            Maximize_Click(sender, e);
+            e.Handled = true;
+            return;
+        }
+
+        // 最大化状态下先还原，把窗口放回鼠标位置再拖
+        if (WindowState == WindowState.Maximized)
+        {
+            var screen = PointToScreen(e.GetPosition(this));
+            var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            WindowState = WindowState.Normal;
+
+            var x = screen.X / dpi - ActualWidth / 2;
+            var y = screen.Y / dpi - 20;
+            var work = SystemParameters.WorkArea;
+            Left = Math.Max(work.Left, Math.Min(x, work.Right - ActualWidth));
+            Top = Math.Max(work.Top, Math.Min(y, work.Bottom - 60));
+        }
+
+        try
+        {
+            DragMove();
+        }
+        catch
+        {
+            // 鼠标释放过快等情况忽略
+        }
+        e.Handled = true;
+    }
+
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
     private void Maximize_Click(object sender, RoutedEventArgs e)
