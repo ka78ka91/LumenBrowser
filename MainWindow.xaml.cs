@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -14,6 +15,8 @@ using System.Windows.Media.Animation;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
+using WinForms = System.Windows.Forms;
+using SD = System.Drawing;
 using Microsoft.Web.WebView2.Wpf;
 
 namespace LumenBrowser;
@@ -21,6 +24,7 @@ namespace LumenBrowser;
 public partial class MainWindow : Window
 {
     private static CoreWebView2Environment? _env;
+    private static Task<CoreWebView2Environment>? _envTask;
     private static string? _newTabHtml;
 
     private static readonly string UserDataDir = Path.Combine(
@@ -38,6 +42,8 @@ public partial class MainWindow : Window
     private DispatcherTimer? _progressTimer;
     private bool _isFullScreen;
     private string _downloadPath = "";
+    private bool _reallyExit;
+    private WinForms.NotifyIcon? _trayIcon;
 
     // 右键手势与自绘菜单
     private sealed record PageContext(double X, double Y, string Text, string Link, bool Editable);
@@ -61,7 +67,11 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        Perf.Mark("MainWindow.ctor start");
+        // 环境创建（要拉起浏览器进程）与 XAML 解析并行，省下几百毫秒
+        _ = GetEnvTask();
         InitializeComponent();
+        Perf.Mark("MainWindow.ctor end");
 
         TabStrip.ItemsSource = _tabs;
         BookmarkList.ItemsSource = _bookmarks.Items;
@@ -78,9 +88,10 @@ public partial class MainWindow : Window
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        Perf.Mark("MainWindow.Loaded");
         FitToWorkArea();
         if (WindowState == WindowState.Maximized) SnapToWorkArea();
-        MaxButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+        SyncMaxIcon();
         await CreateTabAsync(App.StartupUrl);
     }
 
@@ -98,6 +109,9 @@ public partial class MainWindow : Window
         Top = work.Top + (work.Height - Height) / 2;
     }
 
+    private static Task<CoreWebView2Environment> GetEnvTask() =>
+        _envTask ??= GetEnvironmentAsync();
+
     private static async Task<CoreWebView2Environment> GetEnvironmentAsync()
     {
         if (_env != null) return _env;
@@ -107,7 +121,9 @@ public partial class MainWindow : Window
             // 去掉一些与浏览无关的内置服务，启动更快、内存更省
             AdditionalBrowserArguments = "--disable-features=msEdgeShoppingAssistant," +
                                          "msEdgeCollections,msEdgeReadAloud,msEdgeTranslate," +
-                                         "EdgeSidebar,msEdgeWebCapture,msEdgeFavorites",
+                                         "EdgeSidebar,msEdgeWebCapture,msEdgeFavorites" +
+                                         " --no-first-run --no-default-browser-check" +
+                                         " --disable-component-update --disable-background-networking",
         };
 
         _env = await CoreWebView2Environment.CreateAsync(null, UserDataDir, options);
@@ -116,6 +132,7 @@ public partial class MainWindow : Window
 
     private async Task<BrowserTab> CreateTabAsync(string? url, bool select = true)
     {
+        Perf.Mark("CreateTabAsync start");
         var wv = new WebView2
         {
             DefaultBackgroundColor = ToDrawingColor(App.Theme.ContentBackground),
@@ -133,8 +150,18 @@ public partial class MainWindow : Window
 
         try
         {
-            var env = await GetEnvironmentAsync();
-            await wv.EnsureCoreWebView2Async(env);
+            var env = await GetEnvTask();
+            Perf.Mark("env ready");
+            var ensure = wv.EnsureCoreWebView2Async(env);
+            var done = await Task.WhenAny(ensure, Task.Delay(TimeSpan.FromSeconds(20)));
+            if (done != ensure)
+            {
+                // 内核启动卡死（多为用户数据目录被残留进程占用）：重建环境重试一次
+                Perf.Mark("webview ensure timeout, retry");
+                _env = null; _envTask = null;
+                await wv.EnsureCoreWebView2Async(await GetEnvTask());
+            }
+            Perf.Mark("webview ensured");
         }
         catch (Exception ex)
         {
@@ -147,6 +174,7 @@ public partial class MainWindow : Window
         if (wv.CoreWebView2 != null)
         {
             await ConfigureTab(tab);
+            Perf.Mark("scripts registered");
         }
 
         if (select)
@@ -258,6 +286,7 @@ public partial class MainWindow : Window
 
     private void OnNavigationCompleted(BrowserTab tab, CoreWebView2NavigationCompletedEventArgs e)
     {
+        Perf.Mark("NavigationCompleted: " + tab.Url);
         var core = tab.View.CoreWebView2;
         tab.IsLoading = false;
         if (core != null)
@@ -562,13 +591,15 @@ public partial class MainWindow : Window
         UpdatePlaceholder();
     }
 
+    /// <summary>占位文字只在有输入内容后消失，聚焦或清空输入都会重新出现。</summary>
     private void UpdatePlaceholder()
     {
-        AddressPlaceholder.Visibility =
-            string.IsNullOrEmpty(AddressBox.Text) && !AddressBox.IsKeyboardFocusWithin
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+        AddressPlaceholder.Visibility = string.IsNullOrEmpty(AddressBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
+
+    private void AddressBox_TextChanged(object sender, TextChangedEventArgs e) => UpdatePlaceholder();
 
     /// <summary>把当前标签页状态同步到工具条（地址、按钮可用性、安全标识、收藏星）。</summary>
     private void UpdateChromeState()
@@ -578,36 +609,42 @@ public partial class MainWindow : Window
 
         BackButton.IsEnabled = tab.CanGoBack;
         ForwardButton.IsEnabled = tab.CanGoForward;
-        ReloadButton.Content = tab.IsLoading ? "\uE711" : "\uE72C";
+        ReloadIcon.Data = tab.IsLoading ? Icon("x") : Icon("refresh");
 
         if (!AddressBox.IsKeyboardFocusWithin) SyncAddressFromTab();
         else UpdatePlaceholder();
 
         if (tab.IsNewTabPage)
         {
-            SecurityIcon.Text = "\uE721";
+            SetSecurityIcon("search", "Lm.Text.SecondaryBrush");
         }
         else if (tab.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
         {
-            SecurityIcon.Text = "\uE72E";
-            SecurityIcon.Foreground = (Brush)FindResource("TextSecondaryBrush");
+            SetSecurityIcon("lock", "Lm.Text.SecondaryBrush");
         }
         else if (tab.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
         {
-            SecurityIcon.Text = "\uE946";
-            SecurityIcon.Foreground = (Brush)FindResource("TextTertiaryBrush");
+            SetSecurityIcon("unlock", "Lm.Text.TertiaryBrush");
         }
         else
         {
-            SecurityIcon.Text = "\uE774";
-            SecurityIcon.Foreground = (Brush)FindResource("TextSecondaryBrush");
+            SetSecurityIcon("globe", "Lm.Text.SecondaryBrush");
         }
 
         var starred = !tab.IsNewTabPage && _bookmarks.Contains(tab.Url);
-        StarButton.Content = starred ? "\uE735" : "\uE734";
-        StarButton.Foreground = starred
-            ? (Brush)FindResource("AccentBrush")
-            : (Brush)FindResource("TextPrimaryBrush");
+        if (starred)
+        {
+            StarIcon.Data = null;
+            StarIcon.FillData = Icon("star-filled");
+        }
+        else
+        {
+            StarIcon.Data = Icon("star");
+            StarIcon.FillData = null;
+        }
+        StarButton.Foreground = (Brush)FindResource(starred
+            ? "Lm.Accent.BaseBrush"
+            : "Lm.Text.PrimaryBrush");
     }
 
     // =====================================================================
@@ -674,12 +711,11 @@ public partial class MainWindow : Window
         if (sender is not FrameworkElement { Tag: string url }) return;
 
         var menu = new ContextMenu();
-        var remove = new MenuItem { Header = "移除书签", Tag = "\uE74D" };
-        remove.Click += (_, _) =>
+        var remove = Mi("移除书签", "trash", "", () =>
         {
             _bookmarks.Remove(url);
             UpdateChromeState();
-        };
+        });
         menu.Items.Add(remove);
 
         menu.PlacementTarget = (UIElement)sender;
@@ -697,12 +733,13 @@ public partial class MainWindow : Window
     // 浮动提示条（翻译结果 / 保存密码询问 / 手势说明）
     // =====================================================================
 
-    private void ShowToast(string text, string action = "", string mode = "", string icon = "\uE946")
+    private void ShowToast(string text, string action = "", string mode = "", string icon = "info")
     {
         ToastText.Text = text;
         ToastAction.Content = action;
         ToastAction.Visibility = string.IsNullOrEmpty(action) ? Visibility.Collapsed : Visibility.Visible;
-        ToastIcon.Text = icon;
+        ToastIcon.Data = Icon(icon);
+        ToastIcon.FillData = Icon(icon + ".Fill");
         _toastMode = mode;
 
         ToastPopup.HorizontalOffset = Math.Max(12, RootBorder.ActualWidth - 470);
@@ -718,14 +755,14 @@ public partial class MainWindow : Window
         {
             _ = SelectedTab?.View.CoreWebView2?.ExecuteScriptAsync("window.__lumenRestore()");
             HideToast();
-            ShowToast("已恢复页面原文", "", "", "\uE7A7");
+            ShowToast("已恢复页面原文", "", "", "check-circle");
         }
         else if (_toastMode == ToastModePassword && _pendingCredentials is { } pending)
         {
             _passwords.AddOrUpdate(pending.Site, pending.User, pending.Pass);
             _pendingCredentials = null;
             HideToast();
-            ShowToast("密码已加密保存", "", "", "\uE72E");
+            ShowToast("密码已加密保存", "", "", "key");
         }
         else
         {
@@ -751,9 +788,6 @@ public partial class MainWindow : Window
 
         switch (code)
         {
-            case "D":  // 向下：刷新
-                core.Reload();
-                break;
             case "U":  // 向上：回到顶部
                 _ = core.ExecuteScriptAsync("window.scrollTo({top:0,behavior:'smooth'})");
                 break;
@@ -762,6 +796,10 @@ public partial class MainWindow : Window
                 break;
             case "R":  // 向右：前进
                 if (core.CanGoForward) core.GoForward();
+                break;
+            case "RD": // 右→下：刷新
+            case "D":  // 向下：刷新
+                core.Reload();
                 break;
             case "DR": // 下→右：新标签页
                 _ = CreateTabAsync(null);
@@ -810,8 +848,8 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(ctx.Link))
         {
             var link = ctx.Link;
-            menu.Items.Add(Mi("在新标签页中打开链接", "\uE710", "", () => _ = CreateTabAsync(link)));
-            menu.Items.Add(Mi("复制链接地址", "\uE8C8", "", () =>
+            menu.Items.Add(Mi("在新标签页中打开链接", "external-link", "", () => _ = CreateTabAsync(link)));
+            menu.Items.Add(Mi("复制链接地址", "copy", "", () =>
             {
                 try { Clipboard.SetText(link); } catch { }
             }));
@@ -821,7 +859,7 @@ public partial class MainWindow : Window
         if (!string.IsNullOrWhiteSpace(ctx.Text))
         {
             var text = ctx.Text;
-            menu.Items.Add(Mi("复制", "\uE8C8", "", () =>
+            menu.Items.Add(Mi("复制", "copy", "", () =>
             {
                 try { Clipboard.SetText(text); } catch { }
             }));
@@ -829,24 +867,24 @@ public partial class MainWindow : Window
 
         if (ctx.Editable)
         {
-            menu.Items.Add(Mi("粘贴", "\uE77F", "", () =>
+            menu.Items.Add(Mi("粘贴", "copy", "", () =>
                 _ = core.ExecuteScriptAsync("document.execCommand('paste')")));
         }
 
-        menu.Items.Add(Mi("全选", "\uE8B3", "Ctrl+A", () =>
+        menu.Items.Add(Mi("全选", "check", "Ctrl+A", () =>
             _ = core.ExecuteScriptAsync("window.getSelection().selectAllChildren(document.body)")));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Mi("后退", "\uE72B", "Alt+←", () => Back_Click(this, new RoutedEventArgs()), core.CanGoBack));
-        menu.Items.Add(Mi("前进", "\uE72A", "Alt+→", () => Forward_Click(this, new RoutedEventArgs()), core.CanGoForward));
-        menu.Items.Add(Mi("刷新", "\uE72C", "F5", () => core.Reload()));
-        menu.Items.Add(Mi("翻译此页", "\uE775", "", () => _ = TranslateCurrentPageAsync()));
+        menu.Items.Add(Mi("后退", "arrow-left", "Alt+←", () => Back_Click(this, new RoutedEventArgs()), core.CanGoBack));
+        menu.Items.Add(Mi("前进", "arrow-right", "Alt+→", () => Forward_Click(this, new RoutedEventArgs()), core.CanGoForward));
+        menu.Items.Add(Mi("刷新", "refresh", "F5", () => core.Reload()));
+        menu.Items.Add(Mi("翻译此页", "translate", "", () => _ = TranslateCurrentPageAsync()));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Mi("在页面中查找", "\uE721", "Ctrl+F", () => ShowFindBar()));
-        menu.Items.Add(Mi("查看页面源代码", "\uE943", "", () =>
+        menu.Items.Add(Mi("在页面中查找", "search", "Ctrl+F", () => ShowFindBar()));
+        menu.Items.Add(Mi("查看页面源代码", "code", "", () =>
             NavigateIn(tab, "view-source:" + tab.Url)));
-        menu.Items.Add(Mi("检查元素", "\uE943", "F12", () => core.OpenDevToolsWindow()));
+        menu.Items.Add(Mi("检查元素", "code", "F12", () => core.OpenDevToolsWindow()));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Mi("右键手势说明", "\uE7A7", "", ShowGestureHelp));
+        menu.Items.Add(Mi("右键手势说明", "mouse", "", ShowGestureHelp));
 
         // JS 坐标是 CSS 像素（= DIP），转成物理点后再换算回 WPF 的 DIP
         var screen = tab.View.PointToScreen(new Point(ctx.X, ctx.Y));
@@ -862,7 +900,7 @@ public partial class MainWindow : Window
     }
 
     private void ShowGestureHelp() => ShowToast(
-        "按住右键拖动：↓刷新  ↑回顶  ←后退  →前进  ↓→新标签  ↓←关标签  ↑→下个标签  ↑←上个标签",
+        "按住右键拖动：↓ 或 →↓ 刷新  ↑回顶  ←后退  →前进  ↓→新标签  ↓←关标签  ↑→下个标签  ↑←上个标签",
         "", "", "\uE7A7");
 
     // =====================================================================
@@ -882,7 +920,7 @@ public partial class MainWindow : Window
         _translating = true;
         try
         {
-            ShowToast("正在提取页面文本…", "", "", "\uE721");
+            ShowToast("正在提取页面文本…", "", "", "search");
 
             // ExecuteScriptAsync 返回的是 JSON 编码的字符串，需要二次反序列化
             var encoded = await core.ExecuteScriptAsync("JSON.stringify(window.__lumenGetTexts())");
@@ -891,7 +929,7 @@ public partial class MainWindow : Window
 
             if (items.Count == 0)
             {
-                ShowToast("这个页面没有可翻译的文本", "", "", "\uE946");
+                ShowToast("这个页面没有可翻译的文本", "", "", "info");
                 return;
             }
 
@@ -918,7 +956,7 @@ public partial class MainWindow : Window
 
             for (var i = 0; i < chunks.Count; i++)
             {
-                ShowToast($"正在翻译 {i + 1}/{chunks.Count}…", "", "", "\uE721");
+                ShowToast($"正在翻译 {i + 1}/{chunks.Count}…", "", "", "search");
 
                 string translated;
                 try
@@ -947,7 +985,7 @@ public partial class MainWindow : Window
 
             if (pairs.Count == 0)
             {
-                ShowToast("翻译失败：服务未返回有效结果", "", "", "\uE783");
+                ShowToast("翻译失败：服务未返回有效结果", "", "", "alert-triangle");
                 return;
             }
 
@@ -958,11 +996,11 @@ public partial class MainWindow : Window
 
             ShowToast(
                 $"已翻译 {pairs.Count} 段 · {TranslationService.LanguageName(source)} → {TranslationService.LanguageName(target)}",
-                "显示原文", ToastModeTranslation, "\uE775");
+                "显示原文", ToastModeTranslation, "translate");
         }
         catch (Exception ex)
         {
-            ShowToast("翻译失败：" + ex.Message, "", "", "\uE783");
+            ShowToast("翻译失败：" + ex.Message, "", "", "alert-triangle");
         }
         finally
         {
@@ -1015,7 +1053,7 @@ public partial class MainWindow : Window
 
             _pendingCredentials = (site, user, password);
             ShowToast($"保存 {PasswordStore.NormalizeSite(site)} 的密码？",
-                "保存", ToastModePassword, "\uE72E");
+                "保存", ToastModePassword, "key");
         }
     }
 
@@ -1080,10 +1118,20 @@ public partial class MainWindow : Window
 
     private void CloseWindow_Click(object sender, RoutedEventArgs e) => Close();
 
+    /// <summary>真正退出应用（托盘菜单 / 主菜单"退出"）。</summary>
+    private void ExitApp()
+    {
+        _reallyExit = true;
+        _trayIcon?.Dispose();
+        _trayIcon = null;
+        Close();
+        Application.Current.Shutdown();
+    }
+
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
         var maximized = WindowState == WindowState.Maximized;
-        MaxButton.Content = maximized ? "\uE923" : "\uE922";
+        SyncMaxIcon();
         RootBorder.BorderThickness = new Thickness(maximized ? 0 : 1);
 
         if (maximized)
@@ -1366,8 +1414,13 @@ public partial class MainWindow : Window
     private void Downloads_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
-        menu.Items.Add(new MenuItem { Header = "暂无下载任务", Tag = "\uE896", IsEnabled = false });
-        var open = new MenuItem { Header = "打开下载文件夹", Tag = "\uE838" };
+        menu.Items.Add(new MenuItem { Header = "暂无下载任务", IsEnabled = false });
+        var open = Mi("打开下载文件夹", "folder", "", () =>
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+            try { Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true }); } catch { }
+        });
         open.Click += (_, _) =>
         {
             var dir = Path.Combine(
@@ -1385,15 +1438,18 @@ public partial class MainWindow : Window
     // 菜单
     // =====================================================================
 
-    private static MenuItem Mi(string header, string glyph, string gesture, Action action, bool enabled = true)
+    private static MenuItem Mi(string header, string iconKey, string gesture, Action action, bool enabled = true)
     {
         var item = new MenuItem
         {
             Header = header,
-            Tag = glyph,
             InputGestureText = gesture,
             IsEnabled = enabled,
         };
+        if (Icon(iconKey) is { } g)
+        {
+            item.Icon = new LmIcon { Data = g, FillData = Icon(iconKey + ".Fill"), Width = 16, Height = 16 };
+        }
         item.Click += (_, _) => action();
         return item;
     }
@@ -1402,38 +1458,38 @@ public partial class MainWindow : Window
     {
         var menu = new ContextMenu();
 
-        menu.Items.Add(Mi("新建标签页", "\uE710", "Ctrl+T", () => _ = CreateTabAsync(null)));
-        menu.Items.Add(Mi("重新打开关闭的标签页", "\uE7A7", "Ctrl+Shift+T", ReopenClosedTab, _closedTabs.Count > 0));
+        menu.Items.Add(Mi("新建标签页", "plus", "Ctrl+T", () => _ = CreateTabAsync(null)));
+        menu.Items.Add(Mi("重新打开关闭的标签页", "tab", "Ctrl+Shift+T", ReopenClosedTab, _closedTabs.Count > 0));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Mi("历史记录", "\uE81C", "Ctrl+H", () => _ = ShowHistoryAsync()));
-        menu.Items.Add(Mi("下载", "\uE896", "Ctrl+J", () => DownloadBar.Visibility = Visibility.Visible));
+        menu.Items.Add(Mi("历史记录", "history", "Ctrl+H", () => _ = ShowHistoryAsync()));
+        menu.Items.Add(Mi("下载", "download", "Ctrl+J", () => DownloadBar.Visibility = Visibility.Visible));
         menu.Items.Add(Mi(BookmarkBar.Visibility == Visibility.Visible ? "隐藏书签栏" : "显示书签栏",
-            "\uE8A4", "Ctrl+Shift+B", () => ToggleBookmarkBar()));
+            "bookmark", "Ctrl+Shift+B", () => ToggleBookmarkBar()));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Mi("放大", "\uE8A3", "Ctrl++", () => Zoom(0.1, true)));
-        menu.Items.Add(Mi("缩小", "\uE71F", "Ctrl+-", () => Zoom(-0.1, true)));
-        menu.Items.Add(Mi("重置缩放", "\uE777", "Ctrl+0", () => Zoom(0, false, reset: true)));
+        menu.Items.Add(Mi("放大", "zoom-in", "Ctrl++", () => Zoom(0.1, true)));
+        menu.Items.Add(Mi("缩小", "zoom-out", "Ctrl+-", () => Zoom(-0.1, true)));
+        menu.Items.Add(Mi("重置缩放", "refresh", "Ctrl+0", () => Zoom(0, false, reset: true)));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Mi("在页面中查找", "\uE721", "Ctrl+F", () => ShowFindBar()));
-        menu.Items.Add(Mi("翻译此页", "\uE775", "", () => _ = TranslateCurrentPageAsync()));
-        menu.Items.Add(Mi("密码管理", "\uE72E", "", () =>
+        menu.Items.Add(Mi("在页面中查找", "search", "Ctrl+F", () => ShowFindBar()));
+        menu.Items.Add(Mi("翻译此页", "translate", "", () => _ = TranslateCurrentPageAsync()));
+        menu.Items.Add(Mi("密码管理", "key", "", () =>
         {
             var window = new PasswordManagerWindow(_passwords) { Owner = this };
             window.ShowDialog();
         }));
-        menu.Items.Add(Mi("右键手势说明", "\uE7A7", "", ShowGestureHelp));
-        menu.Items.Add(Mi("打印", "\uE749", "Ctrl+P", () =>
+        menu.Items.Add(Mi("右键手势说明", "mouse", "", ShowGestureHelp));
+        menu.Items.Add(Mi("打印", "print", "Ctrl+P", () =>
         {
             SelectedTab?.View.CoreWebView2?.ShowPrintUI(CoreWebView2PrintDialogKind.Browser);
         }));
-        menu.Items.Add(Mi("开发者工具", "\uE943", "F12", () => SelectedTab?.View.CoreWebView2?.OpenDevToolsWindow()));
+        menu.Items.Add(Mi("开发者工具", "code", "F12", () => SelectedTab?.View.CoreWebView2?.OpenDevToolsWindow()));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Mi("关于 Lumen", "\uE946", "", () => MessageBox.Show(this,
+        menu.Items.Add(Mi("关于 Lumen", "info", "", () => MessageBox.Show(this,
             "Lumen 1.0\n\n一个基于 .NET 与 WebView2 的轻量浏览器。\n" +
             "内核：Edge WebView2 (Chromium)\n" +
             "配置目录：" + Path.GetDirectoryName(UserDataDir),
             "关于 Lumen", MessageBoxButton.OK, MessageBoxImage.Information)));
-        menu.Items.Add(Mi("退出", "\uE7E8", "Alt+F4", Close));
+        menu.Items.Add(Mi("退出", "x", "Alt+F4", ExitApp));
 
         menu.PlacementTarget = MenuButton;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
@@ -1459,7 +1515,7 @@ public partial class MainWindow : Window
                 var url = entry.GetProperty("url").GetString() ?? "";
                 if (string.IsNullOrWhiteSpace(title)) title = url;
                 var header = $"{(i == current ? "● " : "   ")}{Truncate(title!, 46)}";
-                menu.Items.Add(Mi(header, "\uE774", "", () => NavigateIn(SelectedTab, url)));
+                menu.Items.Add(Mi(header, "globe", "", () => NavigateIn(SelectedTab, url)));
             }
 
             if (entries.Count == 0)
@@ -1475,6 +1531,31 @@ public partial class MainWindow : Window
         menu.PlacementTarget = MenuButton;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
         menu.IsOpen = true;
+    }
+
+    /// <summary>按资源键取图标几何，找不到返回 null（界面上就是无图标）。</summary>
+    private static Geometry? Icon(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return null;
+        // 资源键是 PascalCase（alert-triangle -> AlertTriangle），查找不区分大小写但区分连字符
+        var name = key.StartsWith("Lm.Icon.", StringComparison.Ordinal)
+            ? key
+            : "Lm.Icon." + key.Replace("-", "");
+        return Application.Current.TryFindResource(name) as Geometry;
+    }
+
+    private void SyncMaxIcon()
+    {
+        var restore = WindowState == WindowState.Maximized;
+        MaxIcon.Data = Icon(restore ? "restore" : "maximize");
+        MaxButton.ToolTip = restore ? "还原" : "最大化";
+    }
+
+    private void SetSecurityIcon(string key, string brushKey)
+    {
+        SecurityIcon.Data = Icon(key);
+        SecurityIcon.FillData = Icon(key + ".Fill");
+        SecurityIcon.Foreground = (Brush)FindResource(brushKey);
     }
 
     private static System.Drawing.Color ToDrawingColor(Color c) =>
@@ -1581,8 +1662,8 @@ public partial class MainWindow : Window
         }
         else
         {
-            TitleBarRow.Height = new GridLength(44);
-            ToolbarRow.Height = new GridLength(40);
+            TitleBarRow.Height = new GridLength(40);
+            ToolbarRow.Height = new GridLength(44);
             RootBorder.BorderThickness = new Thickness(1);
         }
     }
@@ -1754,13 +1835,61 @@ public partial class MainWindow : Window
     // 关闭
     // =====================================================================
 
-    protected override void OnClosed(EventArgs e)
+    /// <summary>点关闭按钮默认收到系统托盘，真正退出走托盘菜单或主菜单的"退出"。</summary>
+    protected override void OnClosing(CancelEventArgs e)
     {
+        if (!_reallyExit)
+        {
+            e.Cancel = true;
+            Hide();
+            EnsureTrayIcon();
+            return;
+        }
+
         foreach (var tab in _tabs.ToList())
         {
             try { tab.View.Dispose(); } catch { }
         }
         base.OnClosed(e);
+    }
+
+    private void EnsureTrayIcon()
+    {
+        if (_trayIcon != null) return;
+
+        var menu = new WinForms.ContextMenuStrip();
+        menu.Items.Add("打开 Lumen", null, (_, _) => RestoreFromTray());
+        menu.Items.Add(new WinForms.ToolStripSeparator());
+        menu.Items.Add("退出", null, (_, _) => Dispatcher.Invoke(ExitApp));
+
+        _trayIcon = new WinForms.NotifyIcon
+        {
+            Icon = LoadAppIcon(),
+            Text = "Lumen 浏览器",
+            Visible = true,
+            ContextMenuStrip = menu,
+        };
+        _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+        _trayIcon.ShowBalloonTip(2000, "Lumen", "Lumen 已收到系统托盘，双击图标即可恢复窗口。", WinForms.ToolTipIcon.Info);
+    }
+
+    private static SD.Icon LoadAppIcon()
+    {
+        try
+        {
+            using var stream = typeof(MainWindow).Assembly.GetManifestResourceStream("LumenBrowser.Assets.lumen.ico");
+            if (stream != null) return new SD.Icon(stream);
+        }
+        catch { }
+        try { return SD.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SD.SystemIcons.Application; }
+        catch { return SD.SystemIcons.Application; }
+    }
+
+    private void RestoreFromTray()
+    {
+        Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
     }
 
     // =====================================================================

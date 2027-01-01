@@ -5,38 +5,41 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>新标签页</title>
 <style>
+  /* Lumen 设计语言语义 token（来自 design/tokens） */
   :root {
-    --bg: #fbfbfc;
-    --bg2: #f2f4f8;
-    --fg: #16181c;
-    --fg-dim: #6b7280;
-    --card: #ffffff;
-    --card-border: rgba(15, 20, 30, .07);
-    --field: #ffffff;
-    --field-border: rgba(15, 20, 30, .10);
-    --field-shadow: 0 6px 24px rgba(20, 30, 60, .07);
-    --accent: #2f7bf6;
-    --hover: rgba(15, 20, 30, .05);
+    --bg: #FAFBFC;            /* bg.canvas */
+    --bg2: #EEF0F4;           /* bg.chrome */
+    --fg: #1B1E24;            /* text.primary */
+    --fg-dim: #858C96;        /* text.tertiary */
+    --fg-sub: #5E6570;        /* text.secondary */
+    --card: #FFFFFF;          /* bg.surface */
+    --card-border: rgba(16, 24, 40, .075);   /* border.hairline */
+    --field: #FFFFFF;         /* bg.surface */
+    --field-border: rgba(16, 24, 40, .12);   /* border.default */
+    --field-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 4px 12px rgba(16, 24, 40, .08); /* elevation-1 */
+    --accent: #2A6FEB;        /* accent.base */
+    --hover: rgba(16, 24, 40, .055);         /* bg.hover */
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #16181b;
-      --bg2: #0f1113;
-      --fg: #eceef1;
-      --fg-dim: #9198a1;
-      --card: #202327;
-      --card-border: rgba(255, 255, 255, .07);
-      --field: #22252a;
-      --field-border: rgba(255, 255, 255, .10);
-      --field-shadow: 0 8px 28px rgba(0, 0, 0, .45);
-      --accent: #5b9cff;
-      --hover: rgba(255, 255, 255, .07);
+      --bg: #0F1114;
+      --bg2: #191C20;
+      --fg: #ECEEF1;
+      --fg-dim: #7E858F;
+      --fg-sub: #A6ADB6;
+      --card: #1C1F24;
+      --card-border: rgba(255, 255, 255, .075);
+      --field: #1C1F24;
+      --field-border: rgba(255, 255, 255, .12);
+      --field-shadow: 0 1px 2px rgba(0, 0, 0, .40), 0 6px 16px rgba(0, 0, 0, .36);
+      --accent: #5B9CFF;
+      --hover: rgba(255, 255, 255, .065);
     }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body {
-    font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    font-family: "Segoe UI Variable Text", "Segoe UI", "Inter", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
     color: var(--fg);
     background:
       radial-gradient(1100px 620px at 50% -12%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 70%),
@@ -67,8 +70,8 @@
   }
   .clock .date {
     margin-top: 12px;
-    font-size: 13.5px;
-    color: var(--fg-dim);
+    font-size: 13px;
+    color: var(--fg-sub);
     letter-spacing: .3px;
   }
   form {
@@ -78,13 +81,13 @@
   }
   .search {
     width: 100%;
-    height: 56px;
-    padding: 0 118px 0 52px;
-    font-size: 15.5px;
+    height: 48px;
+    padding: 0 100px 0 48px;
+    font-size: 14px;
     color: var(--fg);
     background: var(--field);
     border: 1px solid var(--field-border);
-    border-radius: 28px;
+    border-radius: 999px;
     outline: none;
     box-shadow: var(--field-shadow);
     transition: border-color .15s ease, box-shadow .15s ease;
@@ -97,12 +100,12 @@
   }
   .icon {
     position: absolute;
-    left: 20px;
+    left: 18px;
     top: 50%;
     transform: translateY(-50%);
-    width: 19px;
-    height: 19px;
-    opacity: .5;
+    width: 18px;
+    height: 18px;
+    opacity: .55;
     pointer-events: none;
   }
   .hint {
@@ -154,7 +157,7 @@
   }
   .name {
     font-size: 12px;
-    color: var(--fg-dim);
+    color: var(--fg-sub);
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -184,7 +187,7 @@
     </div>
 
     <form id="f" autocomplete="off">
-      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
            stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.6-3.6"></path></svg>
       <input class="search" id="q" placeholder="搜索网页，或输入网址" spellcheck="false" autofocus>
       <span class="hint">Enter</span>
@@ -193,7 +196,7 @@
     <div class="grid" id="sites"></div>
   </div>
 
-  <footer>Lumen · <kbd>Ctrl</kbd> + <kbd>T</kbd> 新标签页 · <kbd>Ctrl</kbd> + <kbd>L</kbd> 地址栏</footer>
+  <footer>Lumen · <kbd>Ctrl</kbd> + <kbd>T</kbd> 新标签页 · <kbd>Ctrl</kbd> + <kbd>L</kbd> 地址栏 · 右键拖动手势</footer>
 
 <script>
   const sites = [

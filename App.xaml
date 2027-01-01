@@ -5,6 +5,11 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <!-- 语义 token：亮色为默认，运行时 ThemeManager 会换成对应的字典 -->
+                <ResourceDictionary Source="Themes/Lumen.Light.xaml" />
+                <!-- 图标几何 -->
+                <ResourceDictionary Source="Themes/Icons.xaml" />
+                <!-- 控件样式 -->
                 <ResourceDictionary Source="Themes/Theme.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

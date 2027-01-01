@@ -6,11 +6,12 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Lumen</AssemblyName>
     <RootNamespace>LumenBrowser</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\lumen.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>Lumen Browser</Product>
     <Company>Lumen</Company>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -18,6 +19,12 @@
     <DebugSymbols>false</DebugSymbols>
     <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
+
+  <!-- WinForms 仅用于托盘图标；去掉它的隐式 using，避免与 WPF 类型冲突 -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
@@ -27,6 +34,8 @@
   <ItemGroup>
     <None Remove="Assets\NewTab.html" />
     <EmbeddedResource Include="Assets\NewTab.html" />
+    <None Remove="Assets\lumen.ico" />
+    <EmbeddedResource Include="Assets\lumen.ico" />
   </ItemGroup>
 
 </Project>

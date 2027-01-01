@@ -22,7 +22,7 @@ public static class BridgeScripts
             cv.width = window.innerWidth; cv.height = window.innerHeight;
             document.documentElement.appendChild(cv);
             g = cv.getContext('2d');
-            g.strokeStyle = 'rgba(47,123,246,.9)';
+            g.strokeStyle = 'rgba(42,111,235,.9)';
             g.lineWidth = 3; g.lineCap = 'round'; g.lineJoin = 'round';
           }
           function draw() {

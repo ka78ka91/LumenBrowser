@@ -16,6 +16,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Perf.Reset(); Perf.Mark("App.OnStartup");
         DispatcherUnhandledException += (_, args) =>
         {
             Log(args.Exception);
