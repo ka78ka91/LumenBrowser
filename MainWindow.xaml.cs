@@ -68,8 +68,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         Perf.Mark("MainWindow.ctor start");
-        // 环境创建（要拉起浏览器进程）与 XAML 解析并行，省下几百毫秒
-        _ = GetEnvTask();
+        // 用户感知的"启动快" = 窗口出现得快。首帧之前不做任何重活：
+        // WebView2 环境（要拉起浏览器进程）与首个标签页都推迟到 ContentRendered 之后。
         InitializeComponent();
         Perf.Mark("MainWindow.ctor end");
 
@@ -79,6 +79,7 @@ public partial class MainWindow : Window
         App.Theme.Changed += OnThemeChanged;
 
         Loaded += OnLoaded;
+        ContentRendered += OnFirstFrameRendered;
         StateChanged += OnWindowStateChanged;
     }
 
@@ -92,6 +93,19 @@ public partial class MainWindow : Window
         FitToWorkArea();
         if (WindowState == WindowState.Maximized) SnapToWorkArea();
         SyncMaxIcon();
+    }
+
+    /// <summary>
+    /// 首帧已完整上屏——用户眼里"浏览器打开了"。内核环境创建、首个标签页
+    /// 等耗时工作从这里才开始（另算，不阻塞窗口出现）。
+    /// </summary>
+    private async void OnFirstFrameRendered(object? sender, EventArgs e)
+    {
+        Perf.Mark("first frame rendered"); // 从按下回车到这里的时间 = 用户感知的启动耗时
+        ContentRendered -= OnFirstFrameRendered;
+
+        // 内核环境要拉起浏览器进程（磁盘/CPU 大户），首帧之前绝不与渲染抢资源
+        _ = GetEnvTask();
         await CreateTabAsync(App.StartupUrl);
     }
 
