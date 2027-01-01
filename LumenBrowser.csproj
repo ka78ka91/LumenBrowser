@@ -11,7 +11,7 @@
     <RootNamespace>LumenBrowser</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\lumen.ico</ApplicationIcon>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Product>Lumen Browser</Product>
     <Company>Lumen</Company>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

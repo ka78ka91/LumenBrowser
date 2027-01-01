@@ -52,14 +52,12 @@ public sealed class LmIcon : FrameworkElement
         var h = ActualHeight;
         if (w <= 0 || h <= 0 || double.IsNaN(w) || double.IsNaN(h)) return;
 
-        var src = geometry.Bounds;
-        if (src.Width <= 0 || src.Height <= 0) return;
-
-        // 24 网格等比缩放并居中
-        var scale = Math.Min(w / src.Width, h / src.Height);
+        // 按 SVG viewBox="0 0 24 24" 固定视口等比缩放并居中，
+        // 不使用 geometry.Bounds，避免小图形被拉伸放大或个别路径点导致图标忽大忽小。
+        var scale = Math.Min(w, h) / 24.0;
         if (scale <= 0 || double.IsInfinity(scale) || double.IsNaN(scale)) return;
-        var dx = (w - src.Width * scale) / 2 - src.Left * scale;
-        var dy = (h - src.Height * scale) / 2 - src.Top * scale;
+        var dx = (w - 24.0 * scale) / 2;
+        var dy = (h - 24.0 * scale) / 2;
 
         var fg = Foreground;
         if (Data != null)

@@ -1537,11 +1537,19 @@ public partial class MainWindow : Window
     private static Geometry? Icon(string key)
     {
         if (string.IsNullOrEmpty(key)) return null;
-        // 资源键是 PascalCase（alert-triangle -> AlertTriangle），查找不区分大小写但区分连字符
-        var name = key.StartsWith("Lm.Icon.", StringComparison.Ordinal)
-            ? key
-            : "Lm.Icon." + key.Replace("-", "");
-        return Application.Current.TryFindResource(name) as Geometry;
+        if (!key.StartsWith("Lm.Icon.", StringComparison.Ordinal))
+        {
+            // kebab-case -> PascalCase（资源键是 PascalCase；WPF 资源键查找区分大小写）
+            var sb = new System.Text.StringBuilder("Lm.Icon.");
+            foreach (var part in key.Split('-'))
+            {
+                if (part.Length == 0) continue;
+                sb.Append(char.ToUpperInvariant(part[0]));
+                if (part.Length > 1) sb.Append(part, 1, part.Length - 1);
+            }
+            key = sb.ToString();
+        }
+        return Application.Current.TryFindResource(key) as Geometry;
     }
 
     private void SyncMaxIcon()
